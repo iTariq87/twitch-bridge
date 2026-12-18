@@ -21,6 +21,35 @@ def has_ads(playlist_text):
     return any(s in playlist_text for s in AD_SIGNIFIERS)
 
 
+def ad_markers(playlist_text):
+    """Marker types signalling a stitched/upcoming ad break.
+
+    Twitch announces a break before its segments play: an
+    EXT-X-DATERANGE carrying SCTE35 / stitched-ad attributes, and
+    EXT-X-TWITCH-PREFETCH lines for upcoming ad segments. Catching
+    these lets us switch to a clean backup BEFORE Kodi has buffered
+    (and shown) the first ad segments.
+    """
+    markers = []
+    for line in playlist_text.splitlines():
+        if "EXT-X-DATERANGE" in line and (
+                has_ads(line) or "SCTE35" in line):
+            if "daterange-scte35" not in markers:
+                markers.append("daterange-scte35")
+        elif line.startswith("#EXT-X-TWITCH-PREFETCH") and has_ads(line):
+            if "prefetch" not in markers:
+                markers.append("prefetch")
+    if not markers and has_ads(playlist_text):
+        markers.append("stitched-ad")
+    return markers
+
+
+def ad_state(playlist_text):
+    """('clean'|'ad', markers). Any marker means: do not serve as-is."""
+    markers = ad_markers(playlist_text)
+    return ("ad" if markers else "clean"), markers
+
+
 def absolutize(playlist_text, base_url):
     out = []
     for line in playlist_text.splitlines():
@@ -37,12 +66,17 @@ def absolutize(playlist_text, base_url):
 
 
 def strip_ad_segments(playlist_text):
-    """Remove ad segments and their tags; keep content segments."""
+    return strip_ad_segments_counted(playlist_text)[0]
+
+
+def strip_ad_segments_counted(playlist_text):
+    """Remove ad segments/tags; keep content. Returns (text, removed)."""
     lines = playlist_text.splitlines()
     out, pending, skip_next_uri = [], [], False
     in_ad = False
+    removed = 0
     for line in lines:
-        if "EXT-X-DATERANGE" in line and has_ads(line):
+        if "EXT-X-DATERANGE" in line and (has_ads(line) or "SCTE35" in line):
             in_ad = True
             continue
         if line.startswith("#EXT-X-TWITCH-PREFETCH"):
@@ -55,12 +89,14 @@ def strip_ad_segments(playlist_text):
             if not skip_next_uri:
                 out.extend(pending)
                 out.append(line)
+            else:
+                removed += 1
             pending, skip_next_uri = [], False
             continue
         if line.startswith("#EXT-X-DISCONTINUITY"):
             in_ad = False
         out.append(line)
-    return "\n".join(out) + "\n"
+    return "\n".join(out) + "\n", removed
 
 
 def rewrite_media_sequence(playlist_text, sequence_offset):
@@ -80,6 +116,39 @@ def segment_count(playlist_text):
                if ln.strip() and not ln.startswith("#"))
 
 
+LIVE_WINDOW_SEGMENTS = 4
+
+
+def trim_playlist(playlist_text, max_segments=LIVE_WINDOW_SEGMENTS):
+    """Keep only the last N segments so the player stays near the
+    live edge; a source switch then takes effect within a segment
+    or two instead of after a long buffered tail. Media sequence is
+    advanced by the number of dropped segments."""
+    lines = playlist_text.splitlines()
+    header, blocks, trailer = [], [], []
+    pending = []
+    seen_segment = False
+    for line in lines:
+        if line.strip() and not line.startswith("#"):
+            blocks.append(pending + [line])
+            pending = []
+            seen_segment = True
+        elif line.startswith("#EXT-X-ENDLIST"):
+            trailer.append(line)
+        elif seen_segment or line.startswith(
+                ("#EXTINF", "#EXT-X-DISCONTINUITY", "#EXT-X-DATERANGE",
+                 "#EXT-X-PROGRAM-DATE-TIME")):
+            pending.append(line)
+        else:
+            header.append(line)
+    if len(blocks) <= max_segments:
+        return playlist_text
+    dropped = len(blocks) - max_segments
+    kept = [ln for block in blocks[dropped:] for ln in block]
+    text = "\n".join(header + kept + trailer) + "\n"
+    return rewrite_media_sequence(text, dropped)
+
+
 class Stitcher:
     """Keeps served media-sequence monotonic across upstream switches."""
 
@@ -89,7 +158,7 @@ class Stitcher:
         self.last_served_end = None  # first sequence number not yet served
 
     def serve(self, upstream_id, playlist_text, base_url):
-        text = absolutize(playlist_text, base_url)
+        text = absolutize(trim_playlist(playlist_text), base_url)
         seq = media_sequence(text)
         if upstream_id != self.upstream_id:
             if self.last_served_end is not None:
