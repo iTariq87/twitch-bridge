@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Twitch Bridge sidecar v0.5.0.
+"""Twitch Bridge sidecar v0.5.1.
 
 Two playback modes:
   GET /hls/<channel>.m3u8?quality=best   (default, vaft-style)
@@ -51,11 +51,12 @@ try:
 except Exception:  # noqa: BLE001 - update is optional
     updater = None
 from hls_proxy import (BACKUP_PLAYER_TYPES, PRIMARY_PLAYER_TYPE, Stitcher,
-                       build_master_playlist, has_ads, strip_ad_segments)
+                       ad_state, build_master_playlist,
+                       strip_ad_segments_counted)
 
 CHANNEL_RE = re.compile(r"^[A-Za-z0-9_]{3,25}$")
 QUALITIES = {"best", "1080p60", "1080p", "720p60", "720p", "480p", "360p", "160p", "audio_only"}
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 AUTH_TOKEN = os.environ.get("TWITCH_AUTH_TOKEN", "").strip()  # optional: Turbo/sub account
 UA = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
@@ -147,26 +148,43 @@ def fetch_variant(channel, quality, player_type):
         return url, fetch_playlist(url)
 
 
+def _log(msg):
+    sys.stderr.write("[%s] %s\n" % (
+        time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+    sys.stderr.flush()
+
+
 def hls_playlist(channel, quality):
-    """Return (playlist_text, served_player_type)."""
+    """Return (playlist_text, served_player_type).
+
+    Switches away from the primary as soon as an upcoming/stitched
+    ad is announced (DATERANGE SCTE35 / PREFETCH), before Kodi can
+    buffer and show the first ad segments.
+    """
     stitcher = _stitchers.setdefault((channel, quality), Stitcher())
     primary_url, primary = fetch_variant(channel, quality, PRIMARY_PLAYER_TYPE)
-    if not has_ads(primary):
+    state, markers = ad_state(primary)
+    if state == "clean":
         return stitcher.serve(PRIMARY_PLAYER_TYPE, primary, primary_url), PRIMARY_PLAYER_TYPE
-    sys.stderr.write("%s: ads in %s playlist, searching backups\n" % (channel, PRIMARY_PLAYER_TYPE))
+    _log("ad-detected channel=%s quality=%s marker=%s source=%s"
+         % (channel, quality, ",".join(markers), PRIMARY_PLAYER_TYPE))
     for player_type in BACKUP_PLAYER_TYPES:
         if player_type == PRIMARY_PLAYER_TYPE:
             continue
         try:
             url, text = fetch_variant(channel, quality, player_type)
         except Exception as exc:  # noqa: BLE001
-            sys.stderr.write("backup %s failed: %s\n" % (player_type, exc))
+            _log("ad-backup-failed channel=%s quality=%s source=%s error=%s"
+                 % (channel, quality, player_type, exc))
             continue
-        if not has_ads(text):
-            sys.stderr.write("%s: serving clean backup %s\n" % (channel, player_type))
+        if ad_state(text)[0] == "clean":
+            _log("ad-switch channel=%s quality=%s from=%s to=%s"
+                 % (channel, quality, PRIMARY_PLAYER_TYPE, player_type))
             return stitcher.serve(player_type, text, url), player_type
-    sys.stderr.write("%s: no clean backup, stripping ad segments\n" % channel)
-    return stitcher.serve(PRIMARY_PLAYER_TYPE, strip_ad_segments(primary),
+    stripped, removed = strip_ad_segments_counted(primary)
+    _log("ad-stripped channel=%s quality=%s removed=%d"
+         % (channel, quality, removed))
+    return stitcher.serve(PRIMARY_PLAYER_TYPE, stripped,
                           primary_url), PRIMARY_PLAYER_TYPE + "-stripped"
 
 
