@@ -1,0 +1,38 @@
+<?xml version='1.0' encoding='utf-8'?>
+<addons>
+  <addon id="plugin.video.tariq.twitchbridge" name="Twitch Bridge" version="0.5.0" provider-name="Tariq">
+    <requires>
+      <import addon="xbmc.python" version="3.0.0" />
+    </requires>
+    <extension point="xbmc.python.pluginsource" library="main.py">
+      <provides>video</provides>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+      <summary lang="en_GB">تصفح قنوات Twitch المتابَعة والأكثر مشاهدة والفئات، وتشغيل بدون إعلانات عبر حاوية محلية</summary>
+      <description lang="en_GB">Plays Twitch live streams through a local Docker sidecar running Streamlink, which filters embedded preroll/midroll ad segments. Designed for CoreELEC 21 Omega on Ugoos AM6B+: no heavy dependencies inside Kodi, all resolving/filtering happens in the arm64 container.</description>
+      <platform>all</platform>
+      <license>GPL-3.0-only</license>
+      <assets>
+        <icon>resources/icon.png</icon>
+      </assets>
+    </extension>
+  </addon>
+  <addon id="repository.tariq.twitchbridge" name="Twitch Bridge Repository" version="1.0.0" provider-name="Tariq">
+    <extension point="xbmc.addon.repository" name="Twitch Bridge Repository">
+      <dir>
+        <info compressed="false">https://raw.githubusercontent.com/iTariq87/twitch-bridge/main/addons.xml</info>
+        <checksum>https://raw.githubusercontent.com/iTariq87/twitch-bridge/main/addons.xml.md5</checksum>
+        <datadir zip="true">https://raw.githubusercontent.com/iTariq87/twitch-bridge/main/</datadir>
+      </dir>
+    </extension>
+    <extension point="xbmc.addon.metadata">
+      <summary lang="en_GB">مستودع تحديثات Twitch Bridge التلقائية</summary>
+      <description lang="en_GB">Repository for Twitch Bridge addon auto-updates. Install once; future Twitch Bridge updates then arrive inside Kodi automatically.</description>
+      <platform>all</platform>
+      <license>GPL-3.0-only</license>
+      <assets>
+        <icon>resources/icon.png</icon>
+      </assets>
+    </extension>
+  </addon>
+</addons>
