@@ -8,8 +8,10 @@
       <provides>video</provides>
     </extension>
     <extension point="xbmc.addon.metadata">
-      <summary lang="en_GB">تصفح قنوات Twitch المتابَعة والأكثر مشاهدة والفئات، وتشغيل بدون إعلانات عبر حاوية محلية</summary>
-      <description lang="en_GB">Plays Twitch live streams through a local Docker sidecar running Streamlink, which filters embedded preroll/midroll ad segments. Designed for CoreELEC 21 Omega on Ugoos AM6B+: no heavy dependencies inside Kodi, all resolving/filtering happens in the arm64 container.</description>
+      <summary lang="ar">تصفح قنوات Twitch المتابَعة والأكثر مشاهدة والفئات، وتشغيل بدون إعلانات عبر حاوية محلية</summary>
+      <summary lang="en">Browse followed Twitch channels, top streams and categories, and watch ad-free via a local sidecar</summary>
+      <description lang="ar">يشغّل بثوث Twitch المباشرة عبر حاوية Docker محلية تشغّل Streamlink وتمنع الإعلانات المدمجة بطريقة vaft: عند ظهور إعلان تُطلب نفس القناة بصيغة مشغّل نظيفة. مصمم لـ CoreELEC 21 Omega على Ugoos AM6B+، بدون مكتبات ثقيلة داخل Kodi. الواجهة عربية وإنجليزية حسب لغة Kodi، والتحديثات تلقائية عبر مستودع Twitch Bridge.</description>
+      <description lang="en">Plays Twitch live streams through a local Docker sidecar running Streamlink, with vaft-style ad handling: when a stitched ad appears, the same channel is requested as a clean player type. Designed for CoreELEC 21 Omega on Ugoos AM6B+: no heavy dependencies inside Kodi, all resolving/filtering happens in the arm64 container. Arabic and English UI following Kodi's language setting, with automatic updates via the Twitch Bridge repository.</description>
       <platform>all</platform>
       <license>GPL-3.0-only</license>
       <assets>
@@ -26,8 +28,10 @@
       </dir>
     </extension>
     <extension point="xbmc.addon.metadata">
-      <summary lang="en_GB">مستودع تحديثات Twitch Bridge التلقائية</summary>
-      <description lang="en_GB">Repository for Twitch Bridge addon auto-updates. Install once; future Twitch Bridge updates then arrive inside Kodi automatically.</description>
+      <summary lang="ar">مستودع تحديثات Twitch Bridge التلقائية</summary>
+      <summary lang="en">Twitch Bridge automatic updates repository</summary>
+      <description lang="ar">مستودع تحديثات إضافة Twitch Bridge. ثبّته مرة واحدة، وبعدها تصل تحديثات الإضافة داخل Kodi تلقائيًا.</description>
+      <description lang="en">Repository for Twitch Bridge addon auto-updates. Install once; future Twitch Bridge updates then arrive inside Kodi automatically.</description>
       <platform>all</platform>
       <license>GPL-3.0-only</license>
       <assets>
