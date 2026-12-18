@@ -25,6 +25,13 @@
   إصدارًا أحدث تنزّل ملفاتها وتتحقق من سلامتها قبل الاستبدال. أي فشل يعني
   الاستمرار بالإصدار الحالي، فلا تنكسر المشاهدة بسبب تحديث.
 
+## الجديد في 0.5.1
+
+- تبديل مبكر قبل الإعلان: تُرصد علامات الإعلان القادم (SCTE35/PREFETCH)
+  ويُبدَّل لبث نظيف قبل ما يوصل أول مقطع إعلاني، مع نافذة بث قصيرة
+  قرب البث المباشر حتى يأخذ التبديل مفعوله بسرعة.
+- إصلاح أيقونة المستودع وإعداد اسم المستخدم.
+
 ---
 
 # Twitch Bridge for Kodi (English)
@@ -58,3 +65,11 @@ player type and the clean stream is served to Kodi.
   newer version exists it downloads its files and verifies them
   before replacing. Any failure keeps the current version running,
   so an update can never break playback.
+
+## What's new in 0.5.1
+
+- Earlier ad switching: upcoming-ad markers (SCTE35/PREFETCH) are
+  detected and a clean stream is served before the first ad segment
+  can be buffered, with a short live window so switches take effect
+  fast.
+- Repository icon and username setting fixes.
