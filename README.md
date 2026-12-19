@@ -25,6 +25,12 @@
   إصدارًا أحدث تنزّل ملفاتها وتتحقق من سلامتها قبل الاستبدال. أي فشل يعني
   الاستمرار بالإصدار الحالي، فلا تنكسر المشاهدة بسبب تحديث.
 
+## الجديد في 0.5.2
+
+- تجهيز النسخ الاحتياطية مسبقًا أثناء نظافة البث، حتى لا تأخذ النسخة
+  المطلوبة وقت الإعلان إعلانَ بداية خاصًا بها، مع تذكّر آخر نسخة نظيفة
+  وتجربتها أولًا.
+
 ## الجديد في 0.5.1
 
 - تبديل مبكر قبل الإعلان: تُرصد علامات الإعلان القادم (SCTE35/PREFETCH)
@@ -65,6 +71,12 @@ player type and the clean stream is served to Kodi.
   newer version exists it downloads its files and verifies them
   before replacing. Any failure keeps the current version running,
   so an update can never break playback.
+
+## What's new in 0.5.2
+
+- Backup player types are pre-resolved while the stream is clean, so a
+  backup requested during a break does not earn its own pre-roll, and
+  the last clean backup is remembered and tried first.
 
 ## What's new in 0.5.1
 
