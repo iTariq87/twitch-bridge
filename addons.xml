@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <addons>
-  <addon id="plugin.video.tariq.twitchbridge" name="Twitch Bridge" version="0.5.1" provider-name="Surprise_7">
+  <addon id="plugin.video.tariq.twitchbridge" name="Twitch Bridge" version="0.5.2" provider-name="Surprise_7">
     <requires>
       <import addon="xbmc.python" version="3.0.0" />
     </requires>
