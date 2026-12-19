@@ -13,7 +13,7 @@ from urllib.parse import urljoin
 
 AD_SIGNIFIERS = ("stitched-ad", "X-TV-TWITCH-AD-", "twitch-stitched")
 # Order matters: source-quality types first, 360p autoplay last resort.
-BACKUP_PLAYER_TYPES = ["embed", "popout", "mobile_web", "site", "autoplay"]
+BACKUP_PLAYER_TYPES = ["embed", "mobile_web", "site", "autoplay"]
 PRIMARY_PLAYER_TYPE = "popout"
 
 
@@ -117,13 +117,21 @@ def segment_count(playlist_text):
 
 
 LIVE_WINDOW_SEGMENTS = 4
+# Segments held back from the live edge. Kodi buffers what we serve,
+# so an ad segment served before the next playlist poll is already
+# on screen before we can switch (seen live 2026-12-19: sub-second
+# ad flashes on 0.5.2 despite instant ad-switch). Holding back the
+# newest segments gives detection a head start: by the time a
+# segment would be served, a break it belongs to has been seen and
+# the clean backup is already being served instead. Cost: a few
+# seconds behind live.
+HOLDBACK_SEGMENTS = 2
 
 
-def trim_playlist(playlist_text, max_segments=LIVE_WINDOW_SEGMENTS):
-    """Keep only the last N segments so the player stays near the
-    live edge; a source switch then takes effect within a segment
-    or two instead of after a long buffered tail. Media sequence is
-    advanced by the number of dropped segments."""
+def trim_playlist(playlist_text, max_segments=LIVE_WINDOW_SEGMENTS,
+                  holdback=HOLDBACK_SEGMENTS):
+    """Keep a short window ending `holdback` segments before the
+    live edge. Media sequence is advanced by dropped segments."""
     lines = playlist_text.splitlines()
     header, blocks, trailer = [], [], []
     pending = []
@@ -141,10 +149,11 @@ def trim_playlist(playlist_text, max_segments=LIVE_WINDOW_SEGMENTS):
             pending.append(line)
         else:
             header.append(line)
-    if len(blocks) <= max_segments:
-        return playlist_text
-    dropped = len(blocks) - max_segments
-    kept = [ln for block in blocks[dropped:] for ln in block]
+    if len(blocks) <= max_segments + holdback:
+        holdback = max(0, len(blocks) - max_segments)
+    end = len(blocks) - holdback
+    dropped = max(0, end - max_segments)
+    kept = [ln for block in blocks[dropped:end] for ln in block]
     text = "\n".join(header + kept + trailer) + "\n"
     return rewrite_media_sequence(text, dropped)
 
