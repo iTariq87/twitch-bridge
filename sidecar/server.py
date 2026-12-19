@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Twitch Bridge sidecar v0.5.2.
+"""Twitch Bridge sidecar v0.5.3.
 
 Two playback modes:
   GET /hls/<channel>.m3u8?quality=best   (default, vaft-style)
@@ -56,7 +56,7 @@ from hls_proxy import (BACKUP_PLAYER_TYPES, PRIMARY_PLAYER_TYPE, Stitcher,
 
 CHANNEL_RE = re.compile(r"^[A-Za-z0-9_]{3,25}$")
 QUALITIES = {"best", "1080p60", "1080p", "720p60", "720p", "480p", "360p", "160p", "audio_only"}
-VERSION = "0.5.2"
+VERSION = "0.5.3"
 AUTH_TOKEN = os.environ.get("TWITCH_AUTH_TOKEN", "").strip()  # optional: Turbo/sub account
 UA = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
