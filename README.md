@@ -25,6 +25,11 @@
   إصدارًا أحدث تنزّل ملفاتها وتتحقق من سلامتها قبل الاستبدال. أي فشل يعني
   الاستمرار بالإصدار الحالي، فلا تنكسر المشاهدة بسبب تحديث.
 
+## الجديد في 0.5.3
+
+- تأخير البث ثواني بسيطة عن المباشر (حجز آخر مقطعين) حتى لا يصل
+  مقطع إعلاني إلى Kodi قبل رصد الإعلان والتبديل للنسخة النظيفة.
+
 ## الجديد في 0.5.2
 
 - تجهيز النسخ الاحتياطية مسبقًا أثناء نظافة البث، حتى لا تأخذ النسخة
@@ -71,6 +76,12 @@ player type and the clean stream is served to Kodi.
   newer version exists it downloads its files and verifies them
   before replacing. Any failure keeps the current version running,
   so an update can never break playback.
+
+## What's new in 0.5.3
+
+- The stream now runs a few seconds behind live (last two segments
+  held back) so no ad segment reaches Kodi before the break is
+  detected and the clean backup takes over.
 
 ## What's new in 0.5.2
 
