@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Twitch Bridge sidecar v0.5.1.
+"""Twitch Bridge sidecar v0.5.2.
 
 Two playback modes:
   GET /hls/<channel>.m3u8?quality=best   (default, vaft-style)
@@ -56,14 +56,23 @@ from hls_proxy import (BACKUP_PLAYER_TYPES, PRIMARY_PLAYER_TYPE, Stitcher,
 
 CHANNEL_RE = re.compile(r"^[A-Za-z0-9_]{3,25}$")
 QUALITIES = {"best", "1080p60", "1080p", "720p60", "720p", "480p", "360p", "160p", "audio_only"}
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 AUTH_TOKEN = os.environ.get("TWITCH_AUTH_TOKEN", "").strip()  # optional: Turbo/sub account
 UA = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
 _resolve_cache = {}   # (channel, quality, player_type) -> (url, expires)
 _streams_cache = {}   # (channel, player_type) -> (streams dict, expires)
 _stitchers = {}       # (channel, quality) -> Stitcher
+_warm_state = {}      # channel -> last backup pre-warm attempt (epoch)
+_last_good_backup = {}  # channel -> player_type that last served clean
 _lock = threading.Lock()
+# A backup token requested *during* a break can earn that player type
+# its own pre-roll, so every backup looks ad-laden (seen live on
+# imperialhal__ 2026-12-18: "no clean backup" on all types). Like
+# Overhypedcat, resolve backup playlists ahead of the break, while
+# the primary is clean, and renew them outside breaks.
+WARM_MIN_INTERVAL = 60        # seconds between warm attempts/channel
+WARM_RENEW_BEFORE = 180       # renew cached backups this early (s)
 
 
 def current_token():
@@ -148,6 +157,59 @@ def fetch_variant(channel, quality, player_type):
         return url, fetch_playlist(url)
 
 
+def _backups_needing_warm(channel, now=None):
+    """Backup player types with no cached streams, or expiring soon."""
+    now = time.time() if now is None else now
+    with _lock:
+        return [pt for pt in BACKUP_PLAYER_TYPES
+                if pt != PRIMARY_PLAYER_TYPE
+                and _streams_cache.get((channel, pt), (None, 0))[1]
+                < now + WARM_RENEW_BEFORE]
+
+
+def _warm_backups(channel):
+    for player_type in _backups_needing_warm(channel):
+        try:
+            # Force a fresh resolve: a cached entry close to expiry
+            # must be renewed now, while the primary is clean.
+            with _lock:
+                _streams_cache.pop((channel, player_type), None)
+            resolve_streams(channel, player_type)
+        except Exception as exc:  # noqa: BLE001 - warming is best-effort
+            _log("ad-warm-failed channel=%s source=%s error=%s"
+                 % (channel, player_type, exc))
+
+
+def maybe_warm_backups(channel):
+    """Pre-resolve backup player types in the background.
+
+    Call only while the primary playlist is clean. Throttled per
+    channel; a no-op when every backup is already cached fresh.
+    Returns True when a warm thread was started.
+    """
+    now = time.time()
+    with _lock:
+        if now - _warm_state.get(channel, 0) < WARM_MIN_INTERVAL:
+            return False
+        _warm_state[channel] = now
+    if not _backups_needing_warm(channel, now):
+        return False
+    threading.Thread(target=_warm_backups, args=(channel,),
+                     daemon=True).start()
+    return True
+
+
+def _ordered_backups(channel):
+    """Backup types to try, last one that served clean first."""
+    types = [pt for pt in BACKUP_PLAYER_TYPES
+             if pt != PRIMARY_PLAYER_TYPE]
+    pinned = _last_good_backup.get(channel)
+    if pinned in types:
+        types.remove(pinned)
+        types.insert(0, pinned)
+    return types
+
+
 def _log(msg):
     sys.stderr.write("[%s] %s\n" % (
         time.strftime("%Y-%m-%d %H:%M:%S"), msg))
@@ -165,12 +227,11 @@ def hls_playlist(channel, quality):
     primary_url, primary = fetch_variant(channel, quality, PRIMARY_PLAYER_TYPE)
     state, markers = ad_state(primary)
     if state == "clean":
+        maybe_warm_backups(channel)
         return stitcher.serve(PRIMARY_PLAYER_TYPE, primary, primary_url), PRIMARY_PLAYER_TYPE
     _log("ad-detected channel=%s quality=%s marker=%s source=%s"
          % (channel, quality, ",".join(markers), PRIMARY_PLAYER_TYPE))
-    for player_type in BACKUP_PLAYER_TYPES:
-        if player_type == PRIMARY_PLAYER_TYPE:
-            continue
+    for player_type in _ordered_backups(channel):
         try:
             url, text = fetch_variant(channel, quality, player_type)
         except Exception as exc:  # noqa: BLE001
@@ -178,6 +239,7 @@ def hls_playlist(channel, quality):
                  % (channel, quality, player_type, exc))
             continue
         if ad_state(text)[0] == "clean":
+            _last_good_backup[channel] = player_type
             _log("ad-switch channel=%s quality=%s from=%s to=%s"
                  % (channel, quality, PRIMARY_PLAYER_TYPE, player_type))
             return stitcher.serve(player_type, text, url), player_type
