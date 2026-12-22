@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Twitch Bridge sidecar v0.5.3.
+"""Twitch Bridge sidecar v0.5.5.
 
 Two playback modes:
   GET /hls/<channel>.m3u8?quality=best   (default, vaft-style)
@@ -51,12 +51,12 @@ try:
 except Exception:  # noqa: BLE001 - update is optional
     updater = None
 from hls_proxy import (BACKUP_PLAYER_TYPES, PRIMARY_PLAYER_TYPE, Stitcher,
-                       ad_state, build_master_playlist,
+                       ad_state, build_master_playlist, segment_count,
                        strip_ad_segments_counted)
 
 CHANNEL_RE = re.compile(r"^[A-Za-z0-9_]{3,25}$")
 QUALITIES = {"best", "2160p60", "1440p60", "1080p60", "1080p", "720p60", "720p", "480p", "360p", "160p", "audio_only"}
-VERSION = "0.5.4"
+VERSION = "0.5.5"
 AUTH_TOKEN = os.environ.get("TWITCH_AUTH_TOKEN", "").strip()  # optional: Turbo/sub account
 UA = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
@@ -231,6 +231,7 @@ def hls_playlist(channel, quality):
         return stitcher.serve(PRIMARY_PLAYER_TYPE, primary, primary_url), PRIMARY_PLAYER_TYPE
     _log("ad-detected channel=%s quality=%s marker=%s source=%s"
          % (channel, quality, ",".join(markers), PRIMARY_PLAYER_TYPE))
+    candidates = []  # (segment_count, player_type, stripped_text, url)
     for player_type in _ordered_backups(channel):
         try:
             url, text = fetch_variant(channel, quality, player_type)
@@ -243,11 +244,26 @@ def hls_playlist(channel, quality):
             _log("ad-switch channel=%s quality=%s from=%s to=%s"
                  % (channel, quality, PRIMARY_PLAYER_TYPE, player_type))
             return stitcher.serve(player_type, text, url), player_type
+        stripped_b, _ = strip_ad_segments_counted(text)
+        candidates.append((segment_count(stripped_b), player_type,
+                           stripped_b, url))
     stripped, removed = strip_ad_segments_counted(primary)
-    _log("ad-stripped channel=%s quality=%s removed=%d"
-         % (channel, quality, removed))
-    return stitcher.serve(PRIMARY_PLAYER_TYPE, stripped,
-                          primary_url), PRIMARY_PLAYER_TYPE + "-stripped"
+    candidates.append((segment_count(stripped), PRIMARY_PLAYER_TYPE,
+                       stripped, primary_url))
+    candidates.sort(key=lambda c: -c[0])
+    best_count, best_type, best_text, best_url = candidates[0]
+    if best_count >= 2:
+        _log("ad-stripped channel=%s quality=%s removed=%d source=%s kept=%d"
+             % (channel, quality, removed, best_type, best_count))
+        return (stitcher.serve(best_type, best_text, best_url),
+                best_type + "-stripped")
+    # Stripping would leave an (almost) empty playlist and freeze the
+    # player for the whole break. Serving the primary may show the ad,
+    # but playback continues; a frozen minute is worse (2026-12-22).
+    _log("ad-fallback-unstripped channel=%s quality=%s kept=%d"
+         % (channel, quality, best_count))
+    return stitcher.serve(PRIMARY_PLAYER_TYPE, primary,
+                          primary_url), PRIMARY_PLAYER_TYPE + "-unstripped"
 
 
 class Handler(BaseHTTPRequestHandler):
