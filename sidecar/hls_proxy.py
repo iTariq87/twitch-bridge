@@ -9,11 +9,12 @@ clean backup exists, strip the ad segments (player holds/pauses)
 instead of showing the ad.
 """
 import re
+from datetime import datetime, timezone
 from urllib.parse import urljoin
 
 AD_SIGNIFIERS = ("stitched-ad", "X-TV-TWITCH-AD-", "twitch-stitched")
 # Order matters: source-quality types first, 360p autoplay last resort.
-BACKUP_PLAYER_TYPES = ["embed", "mobile_web", "site", "autoplay"]
+BACKUP_PLAYER_TYPES = ["embed", "frontpage", "mobile_web", "site", "autoplay"]
 PRIMARY_PLAYER_TYPE = "popout"
 
 
@@ -69,29 +70,89 @@ def strip_ad_segments(playlist_text):
     return strip_ad_segments_counted(playlist_text)[0]
 
 
+def _parse_time(value):
+    try:
+        return datetime.fromisoformat(
+            value.strip().strip('"').replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+
+
+def _daterange_windows(lines):
+    """[(start_epoch, end_epoch)] for ad DATERANGEs that carry dates."""
+    windows = []
+    for line in lines:
+        if "EXT-X-DATERANGE" not in line or not (
+                has_ads(line) or "SCTE35" in line):
+            continue
+        attrs = dict(re.findall(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)', line))
+        start = _parse_time(attrs.get("START-DATE", ""))
+        if start is None:
+            continue
+        end = _parse_time(attrs.get("END-DATE", ""))
+        if end is None:
+            for key in ("DURATION", "PLANNED-DURATION"):
+                try:
+                    end = start + float(attrs[key])
+                    break
+                except (KeyError, ValueError):
+                    pass
+        windows.append((start, end if end is not None else start + 180))
+    return windows
+
+
 def strip_ad_segments_counted(playlist_text):
-    """Remove ad segments/tags; keep content. Returns (text, removed)."""
+    """Remove ad segments/tags; keep content. Returns (text, removed).
+
+    A DATERANGE can announce a *future* break while the segments after
+    it are still content (cloudey 2026-12-22: legacy stripping removed
+    19-23 segments, nearly the whole playlist, freezing playback).
+    When PROGRAM-DATE-TIME + DATERANGE dates exist, strip only
+    segments whose start falls inside an ad window. Without dates,
+    fall back to the legacy daterange..discontinuity span.
+    """
     lines = playlist_text.splitlines()
+    windows = _daterange_windows(lines)
+    has_pdt = any(l.startswith("#EXT-X-PROGRAM-DATE-TIME") for l in lines)
+    dated = bool(windows and has_pdt)
     out, pending, skip_next_uri = [], [], False
     in_ad = False
     removed = 0
+    seg_start = None      # epoch of next segment, from PDT + EXTINF sums
+    seg_dur = 0.0
     for line in lines:
         if "EXT-X-DATERANGE" in line and (has_ads(line) or "SCTE35" in line):
             in_ad = True
             continue
         if line.startswith("#EXT-X-TWITCH-PREFETCH"):
             continue
+        if line.startswith("#EXT-X-PROGRAM-DATE-TIME"):
+            seg_start = _parse_time(line.split(":", 1)[1])
+            pending.append(line)
+            continue
         if line.startswith("#EXTINF"):
-            pending = [line]
-            skip_next_uri = in_ad
+            pending.append(line)
+            try:
+                seg_dur = float(line[8:].split(",")[0])
+            except ValueError:
+                seg_dur = 0.0
+            if dated and seg_start is not None:
+                skip_next_uri = any(a - 1 <= seg_start < b
+                                    for a, b in windows)
+            else:
+                skip_next_uri = in_ad
             continue
         if line.strip() and not line.startswith("#"):
+            if has_ads(line):
+                skip_next_uri = True
             if not skip_next_uri:
                 out.extend(pending)
                 out.append(line)
             else:
                 removed += 1
             pending, skip_next_uri = [], False
+            if seg_start is not None:
+                seg_start += seg_dur
             continue
         if line.startswith("#EXT-X-DISCONTINUITY"):
             in_ad = False
