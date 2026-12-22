@@ -188,6 +188,8 @@ class Stitcher:
 # bypassed on purpose: each variant points back at this sidecar, so
 # the vaft ad handling applies at every quality.
 QUALITY_SPECS = {  # name -> (bandwidth bps, width, height, fps)
+    "2160p60": (20000000, 3840, 2160, 60),
+    "1440p60": (12000000, 2560, 1440, 60),
     "1080p60": (8000000, 1920, 1080, 60),
     "1080p": (6000000, 1920, 1080, 30),
     "720p60": (4500000, 1280, 720, 60),
