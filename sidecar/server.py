@@ -55,8 +55,8 @@ from hls_proxy import (BACKUP_PLAYER_TYPES, PRIMARY_PLAYER_TYPE, Stitcher,
                        strip_ad_segments_counted)
 
 CHANNEL_RE = re.compile(r"^[A-Za-z0-9_]{3,25}$")
-QUALITIES = {"best", "1080p60", "1080p", "720p60", "720p", "480p", "360p", "160p", "audio_only"}
-VERSION = "0.5.3"
+QUALITIES = {"best", "2160p60", "1440p60", "1080p60", "1080p", "720p60", "720p", "480p", "360p", "160p", "audio_only"}
+VERSION = "0.5.4"
 AUTH_TOKEN = os.environ.get("TWITCH_AUTH_TOKEN", "").strip()  # optional: Turbo/sub account
 UA = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 
